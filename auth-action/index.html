@@ -44,6 +44,7 @@
 <script type="module">
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
 import { getAuth, applyActionCode, verifyPasswordResetCode, confirmPasswordReset } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
+import { initializeAppCheck, ReCaptchaEnterpriseProvider } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app-check.js";
 
 const firebaseConfig = {
   apiKey: "AIzaSyAQ5mQIYPds-lsqr6jL_k5IvxZZCQ5tzFE",
@@ -55,6 +56,13 @@ const firebaseConfig = {
 };
 
 const app = initializeApp(firebaseConfig);
+
+// مقداردهی اولیه App Check (باید قبل از getAuth باشد)
+initializeAppCheck(app, {
+  provider: new ReCaptchaEnterpriseProvider("6Lfd8FMuAAAAAB450hxSMFUNyeV-jxxT4GOjx8mh"),
+  isTokenAutoRefreshEnabled: true
+});
+
 const auth = getAuth(app);
 
 const params = new URLSearchParams(location.search);
