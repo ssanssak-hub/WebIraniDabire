@@ -1,19 +1,3 @@
-// ===== بخش جدید ۱: تنظیمات و ایمپورت‌های فایربیس =====
-import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-app.js";
-import { getAuth, onAuthStateChanged } from "https://www.gstatic.com/firebasejs/10.12.0/firebase-auth.js";
-
-const firebaseConfig = {
-  apiKey: "AIzaSyAQ5mQIYPds-lsqr6jL_k5IvxZZCQ5tzFE",
-  authDomain: "dabireiranidictionary.firebaseapp.com",
-  projectId: "dabireiranidictionary",
-  storageBucket: "dabireiranidictionary.firebasestorage.app",
-  messagingSenderId: "9997034788",
-  appId: "1:9997034788:web:11c55a93be4bc8cb493fb1"
-};
-
-const app = initializeApp(firebaseConfig);
-const auth = getAuth(app);
-// ===== پایان بخش جدید ۱ =====
 
 
 /* رفتار مشترک همه‌ی صفحه‌ها: منو، تم، نصب PWA، لینک مستقیم تلگرام/اینستاگرام و جلوه‌های زنده */
@@ -67,10 +51,9 @@ D.addEventListener('click',function(e){
 var S=[
 {n:'پارسی باستان',t:'\uD800\uDFA0\uD800\uDFA1\uD800\uDFA2\uD800\uDFA3\uD800\uDFA4\uD800\uDFA5\uD800\uDFA6\uD800\uDFA7',d:'ltr'},
 {n:'آرامی امپراتوری',t:'\uD802\uDC40\uD802\uDC41\uD802\uDC42\uD802\uDC43\uD802\uDC44\uD802\uDC45\uD802\uDC46\uD802\uDC47',d:'rtl'},
-{n:'پهلوی کتابی (دستورمند)',t:'אױ מלל ךאףס ה אױ מלל קהיעץׄ אױ הנסדה',d:'rtl'},
+{n:'پهلوی کتابی',t:'אױ מלל ךאףס ה אױ מלל קהיעץׄ אױ הנסדה',d:'rtl'},
 {n:'پهلوی زبوری',t:'\uD802\uDF80\uD802\uDF81\uD802\uDF82\uD802\uDF83\uD802\uDF84\uD802\uDF85\uD802\uDF86\uD802\uDF87',d:'rtl'},
 {n:'پهلوی سنگ‌نبشته‌ای',t:'\uD802\uDF60\uD802\uDF61\uD802\uDF62\uD802\uDF63\uD802\uDF64\uD802\uDF65\uD802\uDF66\uD802\uDF67',d:'rtl'},
-{n:'پهلوی کتابی (بی‌دستور)',t:'אױ מלל ךאףס ה אױ מלל קהיעץׄ אױ הנסדה',d:'rtl'},
 {n:'اوستایی',t:'\uD802\uDF00\uD802\uDF01\uD802\uDF02\uD802\uDF03\uD802\uDF04\uD802\uDF05\uD802\uDF06\uD802\uDF07',d:'rtl'},
 {n:'مانوی',t:'\uD802\uDEC0\uD802\uDEC1\uD802\uDEC2\uD802\uDEC3\uD802\uDEC4\uD802\uDEC5\uD802\uDEC6\uD802\uDEC7',d:'rtl'},
 {n:'سغدی',t:'\uD803\uDF30\uD803\uDF31\uD803\uDF32\uD803\uDF33\uD803\uDF34\uD803\uDF35\uD803\uDF36\uD803\uDF37',d:'rtl'},
@@ -137,20 +120,23 @@ if(mq){var h='';S.forEach(function(s){h+='<span><b dir="rtl"'+(s.o?' class="pua"
 })();
 
 
-// ===== بخش جدید ۲: بررسی وضعیت لاگین کاربر و تغییر متن منو و فوتر =====
-onAuthStateChanged(auth, (user) => {
-    // querySelectorAll همه لینک‌های حساب کاربری (منو و فوتر) را پیدا می‌کند
-    const accountLinks = document.querySelectorAll('a[href="account.html"]');
-    if (accountLinks.length > 0) {
-        accountLinks.forEach(link => {
-            if (user) {
-                // استخراج نام کاربر
-                let name = user.displayName || (user.email ? user.email.split('@')[0] : 'پروفایل');
-                link.innerHTML = `👤 ${name}`;
-                link.style.color = "var(--acf)"; 
-                link.style.fontWeight = "bold";
-            }
-        });
-    }
+/* وضعیت ورود: اگر Firebase در دسترس نباشد (فیلتر/آفلاین) بقیهٔ سایت سالم می‌ماند */
+(async function(){try{
+const firebaseConfig = {
+  apiKey: "AIzaSyAQ5mQIYPds-lsqr6jL_k5IvxZZCQ5tzFE",
+  authDomain: "dabireiranidictionary.firebaseapp.com",
+  projectId: "dabireiranidictionary",
+  storageBucket: "dabireiranidictionary.firebasestorage.app",
+  messagingSenderId: "9997034788",
+  appId: "1:9997034788:web:11c55a93be4bc8cb493fb1"
+};
+const base='https://www.gstatic.com/firebasejs/10.12.0/';
+const [A,B,C]=await Promise.all([import(base+'firebase-app.js'),import(base+'firebase-auth.js'),import(base+'firebase-app-check.js')]);
+const app=A.getApps().length?A.getApp():A.initializeApp(firebaseConfig);
+try{C.initializeAppCheck(app,{provider:new C.ReCaptchaEnterpriseProvider('6Lfd8FMuAAAAAB450hxSMFUNyeV-jxxT4GOjx8mh'),isTokenAutoRefreshEnabled:true})}catch(e){console.warn('app check',e)}
+B.onAuthStateChanged(B.getAuth(app),function(user){
+ if(!user)return;
+ const name=user.displayName||(user.email||'').split('@')[0]||'پروفایل';
+ document.querySelectorAll('a[href="account.html"]').forEach(function(l){l.textContent='👤 '+name;l.style.color='var(--acf)';l.style.fontWeight='bold'});
 });
-// ===== پایان بخش جدید ۲ =====
+}catch(e){console.warn('auth unavailable',e)}})();

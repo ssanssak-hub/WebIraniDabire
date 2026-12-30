@@ -1,5 +1,5 @@
 /* آفلاین‌سازی: فایل‌های برنامه + همه‌ی فونت‌های fonts/fonts.json کش می‌شوند. اول شبکه، بعد کش. */
-const C = 'pfk-17705c64c7'; // ⬅️ این خط توسط گیت‌هاب به صورت خودکار تغییر می‌کند. دست نزنید!
+const C = 'pfk-4ef04ab358'; // ⬅️ این خط توسط گیت‌هاب به صورت خودکار تغییر می‌کند. دست نزنید!
 const FILES = [
   "./",
   "index.html",
@@ -25,6 +25,10 @@ const FILES = [
   "js/font-unicode-reader.js",
   "js/image-text-editor.js",
   "js/main.js",
+  "learn.html",
+  "js/translit.js",
+  "js/learn.js",
+  "js/sync.js",
   "js/saved-files.js",
   "js/site.js",
   "js/theme-manager.js",
@@ -55,15 +59,12 @@ self.addEventListener('activate', e => {
 });
 
 self.addEventListener('fetch', e => {
-  if (e.request.method !== 'GET') return;
-  
+  if (e.request.method !== 'GET' || new URL(e.request.url).origin !== location.origin) return;
   e.respondWith(
     fetch(e.request).then(r => {
-      const cp = r.clone();
-      caches.open(C).then(c => c.put(e.request, cp));
+      if (r.status === 200) { const cp = r.clone(); e.waitUntil(caches.open(C).then(c => c.put(e.request, cp))); }
       return r;
-    }).catch(() => 
-      caches.match(e.request,{ignoreSearch:true}).then(m => m || caches.match('index.html'))
-    )
+    }).catch(() => caches.match(e.request, { ignoreSearch: true }).then(m =>
+      m || (e.request.mode === 'navigate' ? caches.match('index.html') : Response.error())))
   );
 });
