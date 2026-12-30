@@ -1,13 +1,13 @@
-name: Extract zip and deploy website
+name: Deploy website
 
+# فقط دستی: با هیچ push یا زمان‌بندی خودکار اجرا نمی‌شود
 on:
-  push:
-    branches: [main, master]
-    paths-ignore:
-      - 'sw.js'
-      - 'README.md'
-      - 'sitemap.xml'
   workflow_dispatch:
+    inputs:
+      cleanup:
+        description: 'پاک‌کردن کش‌ها و آرتیفکت‌ها/ران‌های قدیمی‌تر از یک روز'
+        type: boolean
+        default: false
 
 permissions:
   contents: write
@@ -16,72 +16,59 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
 
-      # هر فایل zip در مخزن را باز می‌کند. اگر داخل زیپ یک پوشه‌ی بیرونی باشد
-      # (مثل persian-font-web/)، محتویاتش را مستقیم در ریشه می‌گذارد.
-      - name: Extract zip files (if any)
+      - name: Extract zip files
         run: |
-          find . -name "*.zip" -type f -not -path "./.git/*" | while read -r z; do
-            echo "Extracting $z ..."
+          set -euo pipefail
+          find . -name '*.zip' -type f -not -path './.git/*' -print0 | while IFS= read -r -d '' z; do
             tmp=$(mktemp -d)
-            unzip -q -o "$z" -d "$tmp" -x ".github/*"
-            rm -rf "$tmp/__MACOSX"
-            if [ "$(find "$tmp" -mindepth 1 -maxdepth 1 | wc -l)" -eq 1 ] && [ -d "$(find "$tmp" -mindepth 1 -maxdepth 1)" ]; then
-              src="$(find "$tmp" -mindepth 1 -maxdepth 1)"
-            else
-              src="$tmp"
-            fi
+            # کد 11 یعنی چیزی برای حذف پیدا نشد
+            unzip -q -o "$z" -d "$tmp" -x '.github/*' '*/.github/*' '__MACOSX/*' || [ $? -eq 11 ]
+            src="$tmp"
+            only=$(find "$tmp" -mindepth 1 -maxdepth 1)
+            if [ "$(printf '%s\n' "$only" | wc -l)" -eq 1 ] && [ -d "$only" ]; then src="$only"; fi
             cp -a "$src"/. "$(dirname "$z")"/
-            rm -f "$z"
-            rm -rf "$tmp"
+            rm -rf "$tmp" "$z"
           done
 
-      - name: Commit extracted files
+      - name: Check files
         run: |
-          git config user.email "action@github.com"
-          git config user.name "GitHub Action"
+          set -euo pipefail
+          test -f index.html || { echo "index.html در ریشهٔ مخزن پیدا نشد"; exit 1; }
+          for f in js/*.js sw.js; do node --check "$f"; done
+          python3 -m json.tool manifest.json > /dev/null
+          python3 -m json.tool fonts/fonts.json > /dev/null
+
+      - name: Update service worker version
+        run: |
+          HASH=$(find . -type f -not -path './.git/*' -not -path './.github/*' -not -name sw.js -print0 \
+            | LC_ALL=C sort -z | xargs -0 cat | sha256sum | cut -c1-10)
+          sed -i -E "s/const C = 'pfk-[A-Za-z0-9_]+';/const C = 'pfk-${HASH}';/" sw.js
+
+      - name: Commit changes
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
           git add -A
-
-          if git diff --staged --quiet; then
-            echo "No changes to commit"
-            exit 0
-          fi
-
-          git commit -m "Extract zip archive"
-
-          for i in 1 2 3 4 5; do
-            echo "Attempt $i: syncing with origin/${GITHUB_REF_NAME}"
-            git pull --rebase origin "${GITHUB_REF_NAME}"
-
-            if git push origin "HEAD:${GITHUB_REF_NAME}"; then
-              echo "Push successful"
-              exit 0
-            fi
-
-            echo "Push rejected, retrying..."
-            sleep 3
-          done
-
-          echo "Push failed after 5 attempts"
-          exit 1
+          if git diff --staged --quiet; then exit 0; fi
+          git commit -m "Extract zip / update service worker"
+          git pull --rebase origin "$GITHUB_REF_NAME"
+          git push origin "HEAD:$GITHUB_REF_NAME"
 
       - name: Prepare site
-        run: |
-          test -f index.html || { echo "index.html در ریشه‌ی مخزن پیدا نشد"; exit 1; }
-          mkdir _site
-          rsync -a --exclude='.git/' --exclude='.github/' --exclude='_site/' ./ _site/
+        run: rsync -a --exclude='.git/' --exclude='.github/' --exclude='_site/' ./ _site/
 
       - uses: actions/configure-pages@v5
-
       - uses: actions/upload-pages-artifact@v3
         with:
           path: _site
@@ -96,3 +83,21 @@ jobs:
     steps:
       - id: deployment
         uses: actions/deploy-pages@v4
+
+  cleanup:
+    if: ${{ inputs.cleanup }}
+    needs: deploy
+    runs-on: ubuntu-latest
+    permissions:
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      REPO: ${{ github.repository }}
+    steps:
+      - run: |
+          gh cache delete --all --repo "$REPO" || true
+          CUT=$(date -u -d '1 day ago' +%Y-%m-%dT%H:%M:%SZ)
+          gh api --paginate "/repos/$REPO/actions/artifacts" --jq ".artifacts[] | select(.created_at < \"$CUT\") | .id" \
+            | xargs -r -I{} gh api -X DELETE "/repos/$REPO/actions/artifacts/{}" || true
+          gh api --paginate "/repos/$REPO/actions/runs" --jq ".workflow_runs[] | select(.created_at < \"$CUT\") | .id" \
+            | xargs -r -I{} gh api -X DELETE "/repos/$REPO/actions/runs/{}" || true
